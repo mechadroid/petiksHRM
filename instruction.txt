@@ -1,0 +1,9 @@
+docker compose exec web python manage.py migrate_schemas --shared
+docker compose exec web python manage.py create_tenant --schema_name=public --name=Platform --domain-domain=localhost --domain-is_primary=True
+docker compose exec web python manage.py create_tenant_superuser --schema=public
+docker compose exec web python manage.py create_tenant --schema_name=acme --name=Acme --domain-domain=acme.localhost --domain-is_primary=True
+docker compose exec web python manage.py onboard_client --schema acme --tenant-admin tadmin --hr-admin hradmin --by "Aries Calub"
+docker compose exec web pytest
+
+# tadmin: temporary password 2vW6tY06jdwlfzLn
+# hradmin: temporary password og9LEVP9hCq5445d

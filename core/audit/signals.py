@@ -11,6 +11,7 @@ AUDITED = [
     "organization.JobTitle", "organization.Position", "organization.EmploymentType",
     "organization.EmployeeNumberFormat", "organization.Employee",
     "organization.EmploymentRecord", "organization.EmployeeAssignment",
+    "approvals.Workflow", "approvals.WorkflowStep",
 ]
 SKIP = {"last_login"}
 

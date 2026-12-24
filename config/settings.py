@@ -30,6 +30,7 @@ TENANT_APPS = [
     "core.organization",
     "core.access",
     "core.audit",
+    "core.approvals",
 ]
 INSTALLED_APPS = SHARED_APPS + [a for a in TENANT_APPS if a not in SHARED_APPS]
 
@@ -83,6 +84,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Manila"
+WORKING_WEEKDAYS = (0, 1, 2, 3, 4)  # Monday to Friday, until work calendars exist
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
