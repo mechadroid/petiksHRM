@@ -26,6 +26,7 @@ def people(two_clients):
         users = {n: User.objects.get(login_id=n) for n in ("tadmin", "hradmin")}
         for user in users.values():
             user.set_password(PASSWORD)
+            user.must_change_password = False
             user.save()
         for name in ("officer", "third"):
             users[name] = User.objects.create_user(name, PASSWORD)

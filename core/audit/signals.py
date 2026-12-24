@@ -6,7 +6,7 @@ from django_tenants.utils import get_public_schema_name
 from .context import current_actor
 
 AUDITED = [
-    "accounts.User", "access.RoleGrant",
+    "accounts.User", "access.RoleGrant", "access.PasswordReset",
     "organization.Company", "organization.Branch", "organization.Department",
     "organization.JobTitle", "organization.Position", "organization.EmploymentType",
     "organization.EmployeeNumberFormat", "organization.Employee",

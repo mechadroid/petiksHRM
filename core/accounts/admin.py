@@ -1,7 +1,9 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
+from django.shortcuts import redirect
 from django_tenants.utils import get_public_schema_name
 
 from core.access import services as access
@@ -74,3 +76,48 @@ class AccountAdmin(UserAdmin):
             ("Access", {"fields": ("is_active", "must_change_password")}),
             ("Dates", {"fields": ("last_login", "date_joined")}),
         )
+
+    # Passwords of HR accounts need a second person.
+    actions = ["ask_for_reset"]
+
+    def _protected(self, request, user):
+        return (user is not None and not request.user.is_superuser
+                and connection.schema_name != get_public_schema_name()
+                and access.is_hr_account(user))
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if self._protected(request, obj):
+            fields = (*fields, "must_change_password")
+        return fields
+
+    def user_change_password(self, request, id, form_url=""):
+        user = self.get_object(request, id)
+        if user is None or not self.has_change_permission(request, user):
+            raise PermissionDenied
+        if self._protected(request, user):
+            self.message_user(
+                request, "This is an HR account. Use the action 'Ask for a password reset'; "
+                "a second person must confirm it.", messages.ERROR)
+            return redirect("admin:accounts_user_changelist")
+        before = user.password
+        response = super().user_change_password(request, id, form_url)
+        user.refresh_from_db()
+        if user.password != before and user.pk != request.user.pk:
+            user.must_change_password = True
+            user.save(update_fields=["must_change_password"])
+        return response
+
+    def has_reset_permission(self, request):
+        return (connection.schema_name != get_public_schema_name()
+                and access.has_role(request.user, Role.TENANT_ADMIN))
+
+    @admin.action(description="Ask for a password reset (HR accounts)", permissions=["reset"])
+    def ask_for_reset(self, request, queryset):
+        for user in queryset:
+            try:
+                access.request_password_reset(by=request.user, user=user)
+                self.message_user(request, f"Waiting for confirmation: {user}")
+            except (ValidationError, PermissionDenied) as error:
+                text = " ".join(getattr(error, "messages", [str(error)]))
+                self.message_user(request, f"{user}: {text}", messages.ERROR)

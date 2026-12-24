@@ -1,11 +1,12 @@
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import HttpResponse
 
 from core.organization.models import Branch
 
 from . import services
-from .models import GrantStatus, Role, RoleGrant
+from .models import GrantStatus, PasswordReset, ResetStatus, Role, RoleGrant
 from .permissions import RoleGated
 
 
@@ -99,3 +100,54 @@ class RoleGrantAdmin(RoleGated, admin.ModelAdmin):
     @admin.action(description="Revoke", permissions=["manage"])
     def revoke(self, request, queryset):
         self._run(request, queryset, lambda g: services.revoke_grant(by=request.user, grant=g))
+
+
+@admin.register(PasswordReset)
+class PasswordResetAdmin(RoleGated, admin.ModelAdmin):
+    view_roles = (Role.TENANT_ADMIN, Role.HR_ADMIN, Role.CONFIRMER)
+    list_display = ("user", "status", "requested_by", "requested_at", "decided_by")
+    actions = ["confirm", "reject"]
+
+    def has_decide_permission(self, request):
+        return self._may(request, services.CONFIRMER_ROLES)
+
+    def has_add_permission(self, request):
+        return False  # requested from the Users list
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def get_queryset(self, request):
+        resets = super().get_queryset(request)
+        if services.has_role(request.user, Role.TENANT_ADMIN, Role.HR_ADMIN):
+            return resets
+        return resets.filter(status=ResetStatus.PENDING)
+
+    def _decide(self, request, queryset, approve):
+        if queryset.count() != 1:
+            self.message_user(request, "Choose one request at a time.", messages.ERROR)
+            return None
+        reset = queryset.get()
+        try:
+            password = services.decide_password_reset(by=request.user, reset=reset, approve=approve)
+        except (ValidationError, PermissionDenied) as error:
+            self.message_user(request, " ".join(getattr(error, "messages", [str(error)])), messages.ERROR)
+            return None
+        if password is None:
+            self.message_user(request, f"Rejected: {reset}")
+            return None
+        # Shown in this response only; never stored.
+        response = HttpResponse(
+            f"Temporary password for {reset.user.login_id}: {password}\n\n"
+            "Shown once. Give it to that person; they must change it at first sign-in.\n",
+            content_type="text/plain; charset=utf-8")
+        response["Cache-Control"] = "no-store"
+        return response
+
+    @admin.action(description="Confirm and show temporary password", permissions=["decide"])
+    def confirm(self, request, queryset):
+        return self._decide(request, queryset, True)
+
+    @admin.action(description="Reject", permissions=["decide"])
+    def reject(self, request, queryset):
+        return self._decide(request, queryset, False)

@@ -2,8 +2,9 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 
-from .models import GrantStatus, Role, RoleGrant, RoleGrantBranch
+from .models import GrantStatus, PasswordReset, ResetStatus, Role, RoleGrant, RoleGrantBranch
 
 NEEDS_CONFIRMATION = {Role.HR_OFFICER, Role.HR_ADMIN, Role.CONFIRMER, Role.RELEASER, Role.OVERRIDE}
 CONFIRMER_ROLES = (Role.HR_ADMIN, Role.CONFIRMER)
@@ -87,3 +88,48 @@ def revoke_grant(*, by, grant):
     grant.save()
     sync_staff_flag(grant.user)
     return grant
+
+
+def is_hr_account(user):
+    """Holds, is waiting for, or once held an HR role.
+
+    Revoked roles count, so removing a role does not open the way to a one-person reset.
+    """
+    return RoleGrant.objects.filter(
+        user=user, role__in=NEEDS_CONFIRMATION,
+        status__in=[GrantStatus.PENDING, GrantStatus.ACTIVE, GrantStatus.REVOKED]).exists()
+
+
+@transaction.atomic
+def request_password_reset(*, by, user):
+    if not has_role(by, Role.TENANT_ADMIN):
+        raise PermissionDenied("Only a Tenant Admin manages logins.")
+    if by.pk == user.pk:
+        raise ValidationError("Change your own password with 'Change password'.")
+    if user.is_superuser or not is_hr_account(user):
+        raise ValidationError("A confirmed reset is for HR accounts only.")
+    if PasswordReset.objects.filter(user=user, status=ResetStatus.PENDING).exists():
+        raise ValidationError("A reset is already waiting.")
+    return PasswordReset.objects.create(user=user, requested_by=by)
+
+
+@transaction.atomic
+def decide_password_reset(*, by, reset, approve):
+    """Returns the temporary password when approved. It is given to the confirmer only."""
+    reset = PasswordReset.objects.select_for_update().get(pk=reset.pk)
+    if not has_role(by, *CONFIRMER_ROLES):
+        raise PermissionDenied("Only an HR Admin or designated confirmer may decide this.")
+    if by.pk in (reset.user_id, reset.requested_by_id):
+        raise ValidationError("A second person must decide: not the requester or the account owner.")
+    if reset.status != ResetStatus.PENDING:
+        raise ValidationError("This request has already been decided.")
+    reset.status = ResetStatus.DONE if approve else ResetStatus.REJECTED
+    reset.decided_by, reset.decided_at = by, timezone.now()
+    reset.save()
+    if not approve:
+        return None
+    password = get_random_string(16)
+    reset.user.set_password(password)
+    reset.user.must_change_password = True
+    reset.user.save()
+    return password

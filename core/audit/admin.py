@@ -19,7 +19,7 @@ class AuditAdmin(RoleGated, admin.ModelAdmin):
         if access.has_role(request.user, Role.HR_ADMIN):
             return entries
         # Tenant Admins see logins and roles, never HR data.
-        return entries.filter(model__in=["accounts.user", "access.rolegrant"])
+        return entries.filter(model__in=["accounts.user", "access.rolegrant", "access.passwordreset"])
 
     def has_add_permission(self, request):
         return False

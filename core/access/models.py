@@ -48,3 +48,28 @@ class RoleGrantBranch(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["grant", "branch"], name="grant_branch_once")]
+
+
+class ResetStatus(models.TextChoices):
+    PENDING = "pending", "Waiting for confirmation"
+    DONE = "done", "Done"
+    REJECTED = "rejected", "Rejected"
+
+
+class PasswordReset(models.Model):
+    """A reset of an HR account's password. Asked by one person, confirmed by another."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, PROTECT, related_name="+")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=10, choices=ResetStatus.choices, default=ResetStatus.PENDING)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, PROTECT, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-requested_at"]
+        constraints = [models.UniqueConstraint(
+            fields=["user"], condition=Q(status="pending"), name="one_pending_reset")]
+
+    def __str__(self):
+        return f"Password reset for {self.user}"
