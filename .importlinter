@@ -1,0 +1,19 @@
+[importlinter]
+root_packages =
+    config
+    core
+    modules
+
+[importlinter:contract:core-is-independent]
+name = Core must not import feature modules
+type = forbidden
+source_modules = core
+forbidden_modules = modules
+
+# Add this once two modules exist, and list every module in it:
+# [importlinter:contract:modules-are-independent]
+# name = Feature modules must not import each other
+# type = independence
+# modules =
+#     modules.leave
+#     modules.overtime

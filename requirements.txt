@@ -1,0 +1,6 @@
+Django==5.2.20
+django-tenants==4.1.3
+psycopg[binary]==3.3.10
+pytest==9.2.0
+pytest-django==4.14.0
+import-linter==2.18
