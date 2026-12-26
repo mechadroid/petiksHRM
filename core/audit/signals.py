@@ -63,9 +63,14 @@ def deleted(sender, instance, **kwargs):
         _write(instance, "delete", {k: [_plain(v), None] for k, v in _values(instance).items() if k != "password"})
 
 
+def watch(label):
+    """Modules call this to have a table audited."""
+    model = apps.get_model(label)
+    pre_save.connect(remember, sender=model, dispatch_uid=f"audit-pre-{label}")
+    post_save.connect(saved, sender=model, dispatch_uid=f"audit-post-{label}")
+    post_delete.connect(deleted, sender=model, dispatch_uid=f"audit-del-{label}")
+
+
 def connect():
     for label in AUDITED:
-        model = apps.get_model(label)
-        pre_save.connect(remember, sender=model, dispatch_uid=f"audit-pre-{label}")
-        post_save.connect(saved, sender=model, dispatch_uid=f"audit-post-{label}")
-        post_delete.connect(deleted, sender=model, dispatch_uid=f"audit-del-{label}")
+        watch(label)

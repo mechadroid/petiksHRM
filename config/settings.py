@@ -17,6 +17,7 @@ SHARED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.admin",
+    "rest_framework",
     "core.accounts",
 ]
 # Tables repeated in every client schema. New modules go here.
@@ -31,6 +32,7 @@ TENANT_APPS = [
     "core.access",
     "core.audit",
     "core.approvals",
+    "modules.leave",
 ]
 INSTALLED_APPS = SHARED_APPS + [a for a in TENANT_APPS if a not in SHARED_APPS]
 
@@ -81,6 +83,20 @@ AUTH_PASSWORD_VALIDATORS = [
     for n in ("UserAttributeSimilarityValidator", "MinimumLengthValidator",
               "CommonPasswordValidator", "NumericPasswordValidator")
 ]
+
+# Cached values are kept apart per client.
+CACHES = {"default": {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+    "KEY_FUNCTION": "django_tenants.cache.make_key",
+    "REVERSE_KEY_FUNCTION": "django_tenants.cache.reverse_key",
+}}
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "EXCEPTION_HANDLER": "core.api.utils.exception_handler",
+}
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Manila"

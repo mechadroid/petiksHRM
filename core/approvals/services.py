@@ -15,11 +15,30 @@ from .models import (ApprovalLog, ApprovalRequest, Mode, RequestStep, Rule, Stat
 
 APPEAL_DAYS = 3
 _handlers = {}
+_summaries = {}
 
 
 def register(request_type, handler):
     """handler(request) runs inside the same transaction whenever the status changes."""
     _handlers[request_type] = handler
+
+
+def register_summary(request_type, function):
+    """function(request) -> dict of facts an approver needs to decide."""
+    _summaries[request_type] = function
+
+
+def summary(request):
+    function = _summaries.get(request.request_type)
+    return function(request) if function else {"title": request.request_type}
+
+
+def waiting_for(user):
+    """This user's open turns, oldest deadline first."""
+    return (StepApprover.objects.filter(
+        user=user, decision="", step__status=StepStatus.PENDING,
+        step__request__status=Status.PENDING)
+        .select_related("step__request__requester").order_by("step__due_at"))
 
 
 def _log(request, action, actor=None, step=None, reason=""):
@@ -68,7 +87,7 @@ def _approvers(rule, requester):
 def _activate(request, step):
     now = timezone.now()
     step.status = StepStatus.PENDING
-    step.due_at = end_of_working_day_after(now, step.deadline_days)
+    step.due_at = end_of_working_day_after(now, step.deadline_days, request.requester)
     if request.needed_by and now < request.needed_by < step.due_at:
         step.due_at = request.needed_by
     step.save()
@@ -150,7 +169,7 @@ def act(*, request, by, decision, reason=""):
     elif decision == "reject":
         step.status = StepStatus.REJECTED
         step.save()
-        request.appeal_deadline = end_of_working_day_after(timezone.now(), APPEAL_DAYS)
+        request.appeal_deadline = end_of_working_day_after(timezone.now(), APPEAL_DAYS, request.requester)
         _set_status(request, Status.REJECTED)
     else:
         step.status = StepStatus.RETURNED

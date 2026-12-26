@@ -1,5 +1,11 @@
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+
+
+# The only API calls open to someone who still has a temporary password.
+API_ALLOWED = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
+               "/api/auth/password"}
 
 
 class ForcePasswordChange:
@@ -11,6 +17,11 @@ class ForcePasswordChange:
     def __call__(self, request):
         user = request.user
         if not (user.is_authenticated and user.must_change_password):
+            return self.get_response(request)
+        if request.path.startswith("/api/"):
+            if request.path not in API_ALLOWED:
+                return JsonResponse({"detail": "Change your temporary password first.",
+                                     "code": "password_change_required"}, status=403)
             return self.get_response(request)
         change = reverse("admin:password_change")
         allowed = {change, reverse("admin:password_change_done"), reverse("admin:logout")}
